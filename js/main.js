@@ -110,6 +110,28 @@ function setTarget(pos, approachKey) {
   beacon.visible = !!pos;
   if (pos) beacon.position.set(pos.x, 0, pos.z);
   $('#guide-me').hidden = !pos;
+  // a new place to go: once the player is free (no dialogue, no verse, not moving), turn their head
+  // toward it for a moment so they see its light column, and flash the "帶我過去" button
+  lookHint = pos ? { t: 0 } : null;
+  if (pos) { const b = $('#guide-me'); b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); }
+}
+let lookHint = null;
+function updateLookHint(dt) {
+  if (!lookHint || !target) { lookHint = null; return; }
+  const st = controls.st;
+  // wait while a dialogue or a verse is up; the clock only runs once the player has the controls
+  if (!controls.enabled || document.body.classList.contains('dlg-open') || document.body.classList.contains('verse-on')) return;
+  lookHint.t += dt;
+  if (lookHint.t > 6) { lookHint = null; return; }   // they kept moving: leave it to the edge arrow
+  const moving = st.turn || st.route || st.keys.size || Math.abs(st.stick.x) > 0.05 || Math.abs(st.stick.y) > 0.05;
+  if (moving || lookHint.t < 0.8) return;
+  lookHint = null;
+  const dist = flat(target.pos, st.x, st.z);
+  proj.set(target.pos.x, 1.2, target.pos.z).project(camera);
+  const inView = proj.z < 1 && Math.abs(proj.x) < 0.7 && Math.abs(proj.y) < 0.75;
+  if (dist < 3 || inView) return;
+  log('guide_look', '');
+  controls.faceTo(target.pos.x, 1.4, target.pos.z, 1.3);
 }
 
 /* ---------- water drops from the ladle ---------- */
@@ -219,6 +241,7 @@ function frame() {
   }
   if (drops.visible) updateDrops(dt);
   updateNear();
+  updateLookHint(dt);
   updateEdge();
   W.update(dt, t);
   requestAnimationFrame(frame);
@@ -802,7 +825,7 @@ function updateEdge() {
   el.style.left = `${(ex * 0.5 + 0.5) * innerWidth}px`;
   el.style.top = `${(-ey * 0.5 + 0.5) * innerHeight}px`;
   el.querySelector('.arrow').style.transform = `rotate(${Math.atan2(ex, ey)}rad)`;
-  $('#edge-dist').textContent = `${Math.round(dist)} 公尺`;
+  $('#edge-dist').textContent = `目標 ${Math.round(dist)} 公尺`;
 }
 
 /* ---------- carrying things ---------- */
@@ -1680,4 +1703,4 @@ loadData().then(() => { dataReady = true; ready(); }).catch(err => {
 });
 
 // for automated checks: ?debug=1 exposes a few internals
-if (new URLSearchParams(location.search).has('debug')) window.__vg = { state, controls, get offers() { return offers; }, use, W, hooks, holdSt, startHold, endHold, approachPoint, parts };
+if (new URLSearchParams(location.search).has('debug')) window.__vg = { state, controls, retarget: () => target && setTarget(target.pos), get offers() { return offers; }, use, W, hooks, holdSt, startHold, endHold, approachPoint, parts };
